@@ -4,13 +4,16 @@ import numpy as np
 from scipy.signal import periodogram
 
 # Paso 1: Obtener la lista de archivos CSV en la carpeta actual
-csv_files = [file for file in os.listdir('.') if file.endswith('.csv')]
+csv_files = [file for file in os.listdir('.') if file.startswith('datos_') and file.endswith('.csv')]
 
 # Paso 2: Procesar cada archivo CSV
 dataframes = []
 prev_amplitude_signal1 = None
 prev_amplitude_signal2 = None
-for file in csv_files:
+if not csv_files:
+    raise SystemExit('Run from a directory with datos_*.csv files')
+for file in sorted(csv_files):
+    prev_amplitude_signal1 = prev_amplitude_signal2 = None
     # Cargar el archivo CSV
     data = pd.read_csv(file)
 
@@ -18,7 +21,7 @@ for file in csv_files:
     for i in range(0, len(data), 20):
         segment = data[i:i+20]
 
-        if not segment.empty:
+        if len(segment) == 20:
             # Obtener los datos del DataFrame
             datos1 = segment['data1'].values  
             datos2 = segment['data2'].values  
