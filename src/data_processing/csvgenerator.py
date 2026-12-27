@@ -3,8 +3,12 @@ import csv
 import serial
 
 # Configuración de la comunicación serial
-puerto_serial = 'COM9'  # Reemplaza 'COM9' con el puerto serial correcto
-baud_rate = 9600  # Ajusta el baud rate según la configuración de tu Arduino
+import argparse
+parser = argparse.ArgumentParser()
+parser.add_argument("--port", required=True)
+parser.add_argument("--baud", type=int, default=9600)
+args = parser.parse_args()
+puerto_serial, baud_rate = args.port, args.baud
 
 def mostrar_mensaje(mensaje, duracion):
     print(mensaje)
