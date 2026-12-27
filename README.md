@@ -1,115 +1,42 @@
-# Muscle Monitoring Project
+# EMG muscle classification
 
-This project provides a solution for muscle monitoring using an Arduino and a machine learning classification model. The system acquires electromyographic (EMG) data in two distinct conditions: resting state and muscle contraction state, and uses this data to make real-time predictions about the muscle contraction state.
+Classify rest and contraction from two channels of electromyography (EMG). The example includes two labeled recordings, feature extraction, a comparison of three classifiers and a replay mode that works without an Arduino.
 
-The methodology and algorithm implemented in this project were utilized in the research study **"Human-to-Human Knowledge Transfer using Functional Electrical Stimulation"**, published at the **2020 IEEE International Conference on Systems, Man, and Cybernetics (SMC)**. You can access the paper [here](https://ieeexplore.ieee.org/abstract/document/9283319).
+## Reproduce the example
 
----
-
-## Project Structure
-
-The project is organized as follows:
-
-```
-EMGModelsPrediction/
-├── data/                   # Raw and processed data files
-│   ├── datos_contraccion_1687770256.csv
-│   ├── datos_rest_1687770256.csv
-│   └── features.csv
-├── notebooks/              # Jupyter notebooks for exploratory analysis
-├── src/                    # Source code for the project
-│   ├── data_processing/    # Scripts for data acquisition and processing
-│   │   ├── csvgenerator.py
-│   │   ├── features.py
-│   │   └── cortarcsv.py
-│   ├── model_training.py   # Training and evaluation of machine learning models
-│   └── real_time_classification.py  # Real-time EMG classification
-├── tests/                  # Unit tests
-├── scripts/                # Standalone utility scripts
-├── models/                 # Saved machine learning models (.pkl files)
-├── README.md               # Documentation for the project
-└── requirements.txt        # Python dependencies
-```
-
----
-
-## Hardware Setup
-
-### Components:
-- **Arduino**: Used to interface with EMG sensors, enabling data acquisition from muscle activity.
-- **EMG Sensor**: Measures electrical activity produced by muscle movements. Signals are amplified and filtered before being sent to the Arduino.
-- **Electrodes**: Surface electrodes capture muscle activity. Proper placement is crucial for minimizing noise and ensuring reliable signal acquisition.
-
-### Connections:
-1. Connect the EMG sensor to the Arduino following the sensor’s documentation.
-2. Place the electrodes on the desired muscle group (active electrode, ground, and reference).
-3. Connect the Arduino to your computer via USB.
-
----
-
-## How to Use
-
-### 1. Install Dependencies
-Install the required Python libraries using:
+From the repository root with Python 3.10 or later:
 
 ```bash
-pip install -r requirements.txt
+python -m venv .venv
+source .venv/bin/activate
+# Windows PowerShell instead: .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python src/model_training.py
+python src/real_time_classification.py --replay data/datos_rest_1687770256.csv
+python src/real_time_classification.py --replay data/datos_contraccion_1687770256.csv
 ```
 
-### 2. Running the Project
+Training reads `data/features.csv`, compares a decision tree, SVM and random forest on a stratified validation split, then refits the selected model on all rows. Replay loads `models/emg.joblib` and prints ten predictions per recording. Use only model files you generated or trust.
 
-#### Step 1: Data Acquisition
-Run the script `csvgenerator.py` to record EMG data during resting and contraction cycles. The script will prompt you to alternate between resting and contracting your muscles for specific time intervals. The recorded data will be saved in the `data/` folder as CSV files.
+## Data and interpretation
 
-#### Step 2: Feature Extraction
-Run the script `features.py` to process the raw data and extract features such as:
-- **Standard Deviation**: Variability of the signal.
-- **Mean**: Average value of the signal.
-- **Amplitude**: Difference between maximum and minimum values.
-- **Periodogram**: Power spectral density estimation.
+Each recording contains 200 rows of `data1,data2,label`. Labels are 0 for rest and 1 for contraction. The model uses the mean, population standard deviation and peak-to-peak amplitude of each channel over 20 consecutive samples. Training and replay use the same six features. Incomplete windows are discarded.
 
-This will generate a combined dataset (`features.csv`) in the `data/` folder.
+These recordings also supplied the training features. Replay checks the software path. Validation scores from adjacent windows in two recordings cannot establish performance on new sessions or participants.
 
-#### Step 3: Model Training
-Run `model_training.py` to train and evaluate three machine learning models (e.g., Random Forest, Decision Tree). The best-performing model will be saved as a `.pkl` file in the `models/` folder.
+## Work with new data
 
-#### Step 4: Real-Time Classification
-Run `real_time_classification.py` to classify muscle activity in real time. This script:
-1. Acquires EMG signals via serial communication.
-2. Extracts features from the incoming data.
-3. Uses the pre-trained model to predict the muscle state (resting or contracting).
+1. Prepare an isolated folder for the session. From that folder run the [recorder](src/data_processing/csvgenerator.py) with `--port COM3` or your serial device path. The default baud rate is 9600. Each line must contain two comma-separated integers.
+2. Run [feature extraction](src/data_processing/features.py) in that folder. It reads `datos_*.csv` and writes `features.csv`. Keep a copy of any existing feature table first.
+3. Run `python src/model_training.py --csv path/to/features.csv` from the repository root. Use `--output` for a separate model.
+4. For live inference run `python src/real_time_classification.py --port COM3`. Use `--model` to select a different fitted file. Stop with Ctrl+C.
 
----
+Keep new participant recordings and trained models out of public commits unless cleared for release.
 
-## Files and Scripts
+## Related work
 
-### 1. Data Files (`data/`):
-- `datos_contraccion_1687770256.csv`: EMG data for muscle contraction.
-- `datos_rest_1687770256.csv`: EMG data for resting state.
-- `features.csv`: Extracted features for model training.
-
-### 2. Main Scripts (`src/`):
-- **`csvgenerator.py`**: Records EMG data during rest and contraction cycles.
-- **`features.py`**: Extracts statistical features from raw EMG data.
-- **`model_training.py`**: Trains and evaluates classification models.
-- **`real_time_classification.py`**: Performs real-time muscle activity classification.
-
----
-
-## Testing
-
-Add unit tests for the scripts in the `tests/` directory to ensure functionality. These tests can validate data processing, feature extraction, and model predictions.
-
----
-
-## Additional Information
-
-This project demonstrates the potential for combining hardware and machine learning to monitor muscle activity effectively. It showcases its applicability in real-world scenarios, including healthcare and rehabilitation.
-
-For more details, refer to the paper on IEEE: [Human-to-Human Knowledge Transfer using Functional Electrical Stimulation](https://ieeexplore.ieee.org/abstract/document/9283319).
-
----
+[Human-to-Human Knowledge Transfer using Functional Electrical Stimulation](https://ieeexplore.ieee.org/abstract/document/9283319)
 
 ## License
 
-This project is open-source and available under the [MIT License](LICENSE).
+The original project identifies the code as MIT. Permission to reuse recordings should be checked separately.
