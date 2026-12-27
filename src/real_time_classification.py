@@ -1,55 +1,58 @@
-import serial
-import pandas as pd
-import numpy as np
+"""Predict on complete, non-overlapping windows from serial or a recording."""
+import argparse
+from pathlib import Path
 import joblib
+import numpy as np
+import pandas as pd
+from model_training import COLUMNS, MODEL
 
-# Configuración de la comunicación serial
-puerto_serial = 'COM9'  # Reemplaza 'COM9' con el puerto serial correcto
-baud_rate = 9600  # Ajusta el baud rate según la configuración de tu Arduino
 
-# Cargar el modelo desde el archivo pkl
-model = joblib.load('decision_tree_model.pkl')
+def extract(window):
+    a = np.asarray(window, dtype=float)
+    if a.shape != (20, 2) or not np.isfinite(a).all():
+        raise ValueError("Expected 20 pairs of finite readings")
+    values = [v for channel in a.T for v in
+              (channel.mean(), channel.std(), np.ptp(channel))]
+    return pd.DataFrame([values], columns=COLUMNS)
 
-def calcular_features(datos):
-    df = pd.DataFrame(data=datos, columns=['data1', 'data2'])
-    df['SD'] = np.std(df[['data1', 'data2']], axis=1)
-    df['Mean'] = np.mean(df[['data1', 'data2']], axis=1)
-    df['Amplitud'] = np.max(df[['data1', 'data2']], axis=1) - np.min(df[['data1', 'data2']], axis=1)
-    return df[['SD', 'Mean', 'Amplitud']]
 
-def realizar_prediccion(features):
-    # Hacer la predicción utilizando el modelo cargado
-    prediccion = model.predict(features)
+def predict(model, rows):
+    window = []
+    for row in rows:
+        window.append(row)
+        if len(window) == 20:
+            print("Predicted class:", model.predict(extract(window))[0])
+            window.clear()
 
-    # Imprimir la predicción (0 o 1)
-    print("Predicción:")
-    print(prediccion)
 
-# Inicializar la comunicación serial con Arduino
-arduino = serial.Serial(puerto_serial, baud_rate, timeout=1)
+def readings(device):
+    while True:
+        line = device.readline()
+        if not line.endswith(b"\n"):
+            continue
+        pair = line.strip().split(b",")
+        if len(pair) == 2:
+            try:
+                yield [int(x) for x in pair]
+            except ValueError:
+                continue
 
-# Inicializar la lista de datos en tiempo real
-datos_arduino = []
 
-while True:
-    if arduino.in_waiting > 0:
-        linea = arduino.readline().decode('utf-8').strip()
-        valores = linea.split(',')  # Separar los valores por la coma
-        if len(valores) == 2:
-            data1 = int(valores[0])
-            data2 = int(valores[1])
-            datos_arduino.append([data1, data2])
-
-        # Si se han recibido suficientes datos, realizar la clasificación
-        if len(datos_arduino) >= 1:
-            # Calcular los features en tiempo real
-            features = calcular_features(datos_arduino)
-
-            # Realizar la predicción en tiempo real
-            realizar_prediccion(features)
-
-            # Limpiar la lista de datos para la próxima clasificación
-            datos_arduino = []
-
-# Cerrar la comunicación serial con Arduino
-arduino.close()
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--port")
+    source.add_argument("--replay", type=Path)
+    parser.add_argument("--baud", type=int, default=9600)
+    parser.add_argument("--model", type=Path, default=MODEL)
+    args = parser.parse_args()
+    model = joblib.load(args.model)
+    if args.replay:
+        predict(model, pd.read_csv(args.replay)[["data1", "data2"]].to_numpy())
+    else:
+        import serial
+        with serial.Serial(args.port, args.baud, timeout=1) as device:
+            try:
+                predict(model, readings(device))
+            except KeyboardInterrupt:
+                pass
