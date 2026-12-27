@@ -1,70 +1,41 @@
+"""Train and save the selected estimator with its feature order."""
+from pathlib import Path
+import argparse
+import joblib
 import pandas as pd
-from sklearn.tree import DecisionTreeClassifier
-from sklearn.svm import SVC
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, confusion_matrix
-import seaborn as sns
-import matplotlib.pyplot as plt
-import joblib
+from sklearn.svm import SVC
+from sklearn.tree import DecisionTreeClassifier
 
-# Paso 1: Cargar el archivo CSV con las características y las etiquetas
-features = pd.read_csv('C:/Users/edgar/OneDrive/Escritorio/Juanjoproject/CSV/features.csv')
+ROOT = Path(__file__).resolve().parents[1]
+COLUMNS = [f"{stat}_Signal{channel}" for channel in (1, 2)
+           for stat in ("Media", "Standard_Deviation", "Amplitude")]
+MODEL = ROOT / "models" / "emg.joblib"
 
-# Paso 2: Dividir los datos en características (X) y etiquetas (y)
-X = features[['SD', 'Mean', 'Amplitud']]
-y = features['label']
 
-# Paso 3: Dividir los datos en conjuntos de entrenamiento y prueba
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+def train(csv_path, output):
+    data = pd.read_csv(csv_path)
+    x, y = data[COLUMNS], data["Label"]
+    train_x, val_x, train_y, val_y = train_test_split(
+        x, y, test_size=0.25, stratify=y, random_state=42)
+    candidates = [DecisionTreeClassifier(random_state=42), SVC(),
+                  RandomForestClassifier(random_state=42)]
+    scores = []
+    for model in candidates:
+        model.fit(train_x, train_y)
+        scores.append(model.score(val_x, val_y))
+        print(type(model).__name__, "validation", scores[-1])
+    chosen = candidates[scores.index(max(scores))]
+    chosen.fit(x, y)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(chosen, output)
+    print("Saved", type(chosen).__name__, "to", output)
 
-# Modelo de Árbol de Decisión
-# Crear y entrenar el modelo de Árbol de Decisión
-tree_model = DecisionTreeClassifier()
-tree_model.fit(X_train, y_train)
 
-# Hacer predicciones en el conjunto de prueba
-y_pred_tree = tree_model.predict(X_test)
-
-# Calcular la precisión del modelo
-accuracy_tree = accuracy_score(y_test, y_pred_tree)
-print("Precisión del modelo de Árbol de Decisión: {:.2f}".format(accuracy_tree))
-
-# Modelo SVM
-# Crear y entrenar el modelo SVM
-svm_model = SVC()
-svm_model.fit(X_train, y_train)
-
-# Hacer predicciones en el conjunto de prueba
-y_pred_svm = svm_model.predict(X_test)
-
-# Calcular la precisión del modelo
-accuracy_svm = accuracy_score(y_test, y_pred_svm)
-print("Precisión del modelo SVM: {:.2f}".format(accuracy_svm))
-
-# Modelo de Random Forest
-# Crear y entrenar el modelo de Random Forest
-rf_model = RandomForestClassifier()
-rf_model.fit(X_train, y_train)
-
-# Hacer predicciones en el conjunto de prueba
-y_pred_rf = rf_model.predict(X_test)
-
-# Calcular la precisión del modelo
-accuracy_rf = accuracy_score(y_test, y_pred_rf)
-print("Precisión del modelo de Random Forest: {:.2f}".format(accuracy_rf))
-
-# Guardar el modelo con mejor precisión en un archivo pkl
-best_model = None
-if accuracy_tree >= accuracy_svm and accuracy_tree >= accuracy_rf:
-    best_model = tree_model
-    model_name = 'decision_tree_model.pkl'
-elif accuracy_svm >= accuracy_tree and accuracy_svm >= accuracy_rf:
-    best_model = svm_model
-    model_name = 'svm_model.pkl'
-else:
-    best_model = rf_model
-    model_name = 'random_forest_model.pkl'
-
-joblib.dump(best_model, model_name)
-print("Se ha guardado el modelo con mejor precisión en un archivo pkl:", model_name)
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--csv", type=Path, default=ROOT / "data" / "features.csv")
+    parser.add_argument("--output", type=Path, default=MODEL)
+    args = parser.parse_args()
+    train(args.csv, args.output)
